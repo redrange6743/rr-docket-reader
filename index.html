@@ -189,11 +189,13 @@ function gParseOcr(L,g){
  const T=L.join("\n"),m=re=>{const x=T.match(re);return x?x[1].trim():""};
  if(!g.gin)g.gin=/namoi/i.test(T)?"Namoi Cotton (Kununurra)":/northern cotton/i.test(T)?"Northern Cotton Seed (Katherine)":"";
  g.doc=m(/Docket[:;.]?\s*(\d{7,9})\b/i);g.date=gD(m(/\bDate[:;.]?\s*(\d{1,2}\/\d{1,2}\/\d{4})/i));
- const last=lab=>{const l=L.find(x=>lab.test(x));if(!l)return"";const ns=l.match(/\d{1,3}(?:[,.]\d{3})+|\d{4,6}/g);return ns?Number(ns[ns.length-1].replace(/[,.]/g,"")):""};
- g.g=last(/^Gross\s*\(/i);g.t=last(/^Tare\s*\(/i);const net=last(/^Net\s*\(/i);
+ const last=lab=>{const l=L.find(x=>lab.test(x));if(!l)return"";const q=l.replace(/\d{1,2}\/\d{1,2}\/\d{2,4}/g," ").replace(/\d{1,2}:\d{2}(:\d{2})?/g," ");const ns=q.match(/\d{1,3}(?:[,.]\d{3})+|\d{4,6}/g);return ns?Number(ns[ns.length-1].replace(/[,.]/g,"")):""};
+ g.g=last(/\bGross\s*[(\[{]?\s*kg/i)||last(/\bGross\b/i);g.t=last(/\bTare\s*[(\[{]?\s*kg/i)||last(/\bTare\b/i);const net=last(/\bNet\s*[(\[{]?\s*kg/i);
+if(!has(g.g)&&has(g.t)&&has(net)){g.g=g.t+net;g.warn.push("Gross couldn't be read, so it was worked out as tare plus the docket's net. Check it against the picture.")}
+if(!has(g.t)&&has(g.g)&&has(net)){g.t=g.g-net;g.warn.push("Tare couldn't be read, so it was worked out as gross minus the docket's net. Check it against the picture.")}
  if(has(g.g)&&has(g.t)&&has(net)&&g.g-g.t!==net)g.warn.push("The numbers read from the picture don't add up (gross minus tare is not the docket's net "+fmt(net)+" kg). Check the weights.");
  g.rego=m(/Vehicle[:;.]?\s*([A-Z0-9]{3,10})/i).toUpperCase();
- const ci=L.findIndex(l=>/Consignee/i.test(l));if(ci>-1&&L[ci+1])g.farmer=L[ci+1].replace(/^.*?Namoi Cotton (Limited|Ltd)\s*/i,"").trim();
+ const ci=L.findIndex(l=>/Consignee/i.test(l));if(ci>-1&&L[ci+1])g.farmer=L[ci+1].replace(/^.*?Namoi Cotton (Limited|Ltd)\s*/i,"").trim();if(/red\s*range/i.test(g.farmer||""))g.farmer="";
  const ni=L.findIndex(l=>/Notes\s*\/\s*comm/i.test(l));let notes="";
  if(ni>-1){notes=L[ni].replace(/^.*?Notes\s*\/\s*comm\w*[:;.]?\s*/i,"");if(!notes&&L[ni-1]&&!/tonnes/i.test(L[ni-1]))notes=L[ni-1]}
  const nm=notes.replace(/^[^A-Za-z]+/,"").match(/[A-Za-z][\w.&'-]*(?: [A-Za-z][\w.&'-]*)?\s+to\s+[A-Za-z][\w.&'-]*(?: [A-Za-z][\w.&'-]*)?|^[A-Z][A-Z.]{1,6}$/i);
@@ -216,7 +218,7 @@ function gParse(rd,file){
  g.rego=m(/Vehicle:\s*(\S+)/).toUpperCase();
  // consignee = right-hand item on the line under "Consignee (Goods To)"
  const ci=rd.rows.findIndex(r=>r.its.some(i=>/Consignee/i.test(i.s)));
- if(ci>-1&&rd.rows[ci+1]){const rt=rd.rows[ci+1].its.filter(i=>i.x>rd.w*0.45);g.farmer=rt.map(i=>i.s).join(" ")}
+ if(ci>-1&&rd.rows[ci+1]){const rt=rd.rows[ci+1].its.filter(i=>i.x>rd.w*0.45);g.farmer=rt.map(i=>i.s).join(" ");if(/red\s*range/i.test(g.farmer))g.farmer=""}
  g.destref=m(/Dest ref:\s*([^\n]+)/);
  // notes: on the "Notes / comments" line, or just above/below it (typed in with Adobe)
  const ni=rd.rows.findIndex(r=>r.its.some(i=>/Notes\s*\/\s*comments/i.test(i.s)));let notes="";
