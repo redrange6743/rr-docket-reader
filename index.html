@@ -97,7 +97,7 @@ main{max-width:1400px}.dtbl td:first-child input{min-width:190px}
 <datalist id="gl-type"><option>Cottonseed Inbound</option><option>Bulk Sales</option><option>Cottonseed Logistics</option><option>Baling Sales</option><option>Bale Sales</option></datalist>
 <datalist id="gl-contract"></datalist><datalist id="gl-carrier"></datalist><datalist id="gl-station"></datalist>
 </section>
-<section id="v-carriers" hidden><div class="card"><h3 style="margin:0 0 4px">Freight providers</h3><p class="mu" style="margin:0 0 10px">The <b>Code</b> is what's written in the docket notes (the "WCT" in "WCT to H.R"). If a docket has no note, the app also looks for the code in the truck rego.</p><div class="dscroll" id="dcarriers"></div><button class="sm" data-add="carriers" style="margin-top:10px">+ Add freight provider</button></div></section>
+<section id="v-carriers" hidden><div class="card"><h3 style="margin:0 0 4px">Freight providers</h3><p class="mu" style="margin:0 0 10px">The <b>Code</b> is what's written in the docket notes (the "WCT" in "WCT to H.R"). If the note doesn't say who the freight company is, the app finds them by the <b>truck rego</b>. Each time a docket is saved, its rego is added here by itself. You can type regos in too, with a comma between each.</p><div class="dscroll" id="dcarriers"></div><button class="sm" data-add="carriers" style="margin-top:10px">+ Add freight provider</button></div></section>
 <section id="v-receivers" hidden><div class="card"><h3 style="margin:0 0 4px">Receivers</h3><p class="mu" style="margin:0 0 10px">The <b>Code</b> is what's written in the docket notes (the "H.R" in "WCT to H.R"). When a docket is read, everything else on that line fills in by itself. <b>Station</b> goes in the spreadsheet's Station column (R), <b>Company</b> in Receiver (Q).</p><div class="dscroll" id="dreceivers"></div><button class="sm" data-add="receivers" style="margin-top:10px">+ Add receiver</button> <button class="sm" id="imp" style="margin-top:10px">Load lists from the preview</button><input type="file" id="impf" accept=".json,application/json" hidden></div></section>
 <p class="mu" style="margin-top:18px">Freight providers and Receivers are saved in the Docket Reader Google Sheet, so every computer sees the same lists.</p>
 </main>
@@ -144,12 +144,12 @@ $("impf").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)r
  try{const d=JSON.parse(await f.text());if(!Array.isArray(d.carriers)||!Array.isArray(d.receivers))throw 0;
   if(!await ask("Replace the Freight providers and Receivers lists with the "+d.carriers.length+" freight providers and "+d.receivers.length+" receivers from the preview?","Replace","Cancel"))return;
   const keep=(l,ks)=>l.map(x=>Object.fromEntries(ks.map(k=>[k,String(x[k]||"")])));
-  S.dir={carriers:keep(d.carriers,["name","code"]),receivers:keep(d.receivers,["name","code","company","contract","xsender","xtype","xcomment"])};renderDirs();persist();toast("Lists loaded.")}
+  S.dir={carriers:keep(d.carriers,["name","code","regos"]),receivers:keep(d.receivers,["name","code","company","contract","xsender","xtype","xcomment"])};renderDirs();persist();toast("Lists loaded.")}
  catch(x){toast("That file isn't a lists file from the preview.")}};
 const TABS=[["gin","Gin dockets"],["carriers","Freight providers"],["receivers","Receivers"]];
 function show(v){TABS.forEach(([k])=>{$("v-"+k).hidden=k!==v});$("nav").innerHTML=TABS.map(([k,l])=>`<button class="tab${k===v?" on":""}" data-v="${k}">${l}</button>`).join("");if(v!=="gin")renderDirs();try{localStorage.setItem(K+"-tab",v)}catch(e){}}
 $("nav").onclick=e=>{const b=e.target.closest("[data-v]");if(b)show(b.dataset.v)};
-const DF={carriers:[["name","Name"],["code","Code"]],receivers:[["name","Station (receiver)"],["code","Code"],["company","Company"],["contract","Contract"],["xsender","Sender"],["xtype","Transaction type"],["xcomment","Comment"]]};
+const DF={carriers:[["name","Name"],["code","Code"],["regos","Truck regos (comma between each)"]],receivers:[["name","Station (receiver)"],["code","Code"],["company","Company"],["contract","Contract"],["xsender","Sender"],["xtype","Transaction type"],["xcomment","Comment"]]};
 function renderDirs(){["carriers","receivers"].forEach(k=>{$("d"+k).innerHTML=`<table class="dtbl"><tr>${DF[k].map(f=>`<th>${f[1]}</th>`).join("")}<th></th></tr>${S.dir[k].map((e,i)=>`<tr>${DF[k].map(([f])=>`<td><input data-k="${k}" data-i="${i}" data-f="${f}" value="${esc(e[f]||"")}"${f==="xtype"?' list="gl-type"':f==="contract"?' list="gl-contract"':""}></td>`).join("")}<td><button class="sm dg" data-del="${k}" data-i="${i}">Delete</button></td></tr>`).join("")}</table>`})}
 document.addEventListener("input",e=>{const d=e.target.dataset;if(d.k===undefined||d.f===undefined)return;S.dir[d.k][+d.i][d.f]=e.target.value;persist()});
 document.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;
@@ -163,7 +163,13 @@ const gD=s=>{const m=String(s||"").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);return
 const gShow=d=>{const p=String(d||"").split("-");return p.length===3?p[2]+"/"+p[1]+"/"+p[0]:d||""};
 const gInbound=g=>/inbound/i.test(g.type||"");
 function gRecv(code,name){const c=gN(code),n=String(name||"").trim().toLowerCase();return S.dir.receivers.find(e=>c&&e.code&&gN(e.code)===c)||S.dir.receivers.find(e=>n&&String(e.name||"").trim().toLowerCase()===n)}
-function gCarrier(code,rego){const c=gN(code),r=gN(rego);return S.dir.carriers.find(e=>c&&(gN(e.code)===c||gN(e.name)===c))||S.dir.carriers.find(e=>c.length>=3&&gN(e.name).startsWith(c))||S.dir.carriers.find(e=>r&&e.code&&gN(e.code).length>=3&&r.includes(gN(e.code)))}
+// regos compared without spaces, and with O/0 and I/1 treated the same (text recognition mixes them up)
+const gRg=s=>gN(s).replace(/O/g,"0").replace(/I/g,"1");
+const gRegos=e=>String(e.regos||"").split(/[,;\n]+/).map(gRg).filter(Boolean);
+function gCarrier(code,rego){const c=gN(code),r=gRg(rego);return S.dir.carriers.find(e=>c&&(gN(e.code)===c||gN(e.name)===c))||S.dir.carriers.find(e=>c.length>=3&&gN(e.name).startsWith(c))||S.dir.carriers.find(e=>r&&gRegos(e).includes(r))||S.dir.carriers.find(e=>r&&e.code&&gN(e.code).length>=3&&r.includes(gRg(e.code)))}
+// after a docket is saved, remember its rego against its freight provider (so next time the rego alone finds them)
+function gLearnRego(o){const r=gRg(o.rego);if(!r||!o.carrier)return;const c=gN(o.carrier),e=S.dir.carriers.find(x=>c&&(gN(x.code)===c||gN(x.name)===c));
+ if(!e||gRegos(e).includes(r)||S.dir.carriers.some(x=>x!==e&&gRegos(x).includes(r)))return;e.regos=[String(e.regos||"").trim(),String(o.rego).toUpperCase().trim()].filter(Boolean).join(", ");if(!$("v-carriers").hidden)renderDirs();persist()}
 function gApplyRecv(g,e){if(!e)return;g.station=e.name;g.company=e.company||"";g.contract=e.contract||"";g.sender=e.xsender||"";g.type=e.xtype||"";g.comment=e.xcomment||""}
 // read the text of page 1 as lines (left to right, top to bottom)
 async function gReadPdf(file){
@@ -278,7 +284,7 @@ async function gSave(i){const g=GP[i];const need=[["doc","docket number"],["date
  const o={doc:String(g.doc).trim(),date:g.date,type:g.type,gin:g.gin||"",contract:g.contract||"",farmer:g.farmer||"",carrier:g.carrier||"",rego:String(g.rego||"").toUpperCase(),sender:String(g.sender||"").toUpperCase(),company:g.company||"",station:g.station||"",g:num(g.g),t:num(g.t),comment:g.comment||"",notes:g.notes||"",file:g.file||""};
  try{const r=await call("saveGin",JSON.stringify(o),g.old||"");const k=GP.indexOf(g);if(k>-1)GP.splice(k,1);
   const x=S.gin.findIndex(y=>y.doc===(g.old||o.doc));o.emailed=r.emailed||"";if(x>-1)S.gin[x]=o;else S.gin.push(o);
-  if(r.error)toast(r.error);return true}
+  gLearnRego(o);if(r.error)toast(r.error);return true}
  catch(e){toast("Gin docket "+o.doc+" was not saved: "+e.message);return false}}
 {
  const dz=$("gdrop");
@@ -288,6 +294,7 @@ async function gSave(i){const g=GP[i];const need=[["doc","docket number"],["date
  $("gpick").onclick=()=>$("gfile").click();$("gfile").onchange=e=>{gAddFiles([...e.target.files]);e.target.value=""};
  $("gq").oninput=renderGin;
  $("v-gin").addEventListener("input",e=>{const d=e.target.dataset;if(d.gf===undefined)return;const g=GP[+d.gi];g[d.gf]=e.target.value;delete g.chk[d.gf];e.target.parentNode.classList.remove("chk");
+  if(d.gf==="rego"&&!g.carrier){const ca=gCarrier("",e.target.value);if(ca){g.carrier=ca.code||ca.name;delete g.chk.carrier;const x=document.querySelector(`[data-gi="${d.gi}"][data-gf="carrier"]`);if(x){x.value=g.carrier;x.parentNode.classList.remove("chk")}}}
   if(d.gf==="station"){const r=gRecv("",e.target.value);if(r){gApplyRecv(g,r);["company","contract","sender","type","comment"].forEach(k=>{const x=document.querySelector(`[data-gi="${d.gi}"][data-gf="${k}"]`);if(x)x.value=g[k]||""})}}
   if(["g","t","type","station"].includes(d.gf)){const n=has(g.g)&&has(g.t)&&g.g!==""&&g.t!==""?num(g.g)-num(g.t):null;$("gnet"+d.gi).textContent=n===null?"–":fmt(n)+" kg ("+(n/1000).toFixed(3)+" t) "+(gInbound(g)?"in":"out")}
   if(d.gf==="doc"){const b=document.querySelector(`[data-gsave="${d.gi}"]`);if(b)b.disabled=!!gDup(g)}});
